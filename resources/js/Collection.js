@@ -451,23 +451,67 @@ function escapeHtml(str) {
         .replace(/>/g, '&gt;');
 }
 
-function highlightJsonHtml(jsonText) {
-    const escaped = escapeHtml(jsonText);
-    return escaped.replace(
-        /(&quot;(?:\\.|[^&])*?&quot;(?=\s*:)|"(?:\\.|[^"\\])*"(?=\s*:)|"(?:\\.|[^"\\])*"|\b(?:true|false|null)\b|-?\d+(?:\.\d+)?)/g,
-        (match) => {
-            if (match.startsWith('"')) {
-                return `<span class="str">${match}</span>`;
-            }
-            if (match === 'true' || match === 'false' || match === 'null') {
-                return `<span class="bool">${match}</span>`;
-            }
-            return `<span class="num">${match}</span>`;
-        },
-    ).replace(
-        /<span class="str">("(?:\\.|[^"\\])*")<\/span>(\s*:)/g,
-        '<span class="key">$1</span>$2',
-    );
+function renderJsonTreeHtml(value, keyName = null, isLast = true) {
+    const comma = isLast ? '' : '<span class="punct">,</span>';
+    const keyHtml =
+        keyName !== null
+            ? `<span class="key">"${escapeHtml(String(keyName))}"</span><span class="punct">: </span>`
+            : '';
+
+    if (value === null) {
+        return `<div class="leaf">${keyHtml}<span class="bool">null</span>${comma}</div>`;
+    }
+
+    if (typeof value === 'boolean') {
+        return `<div class="leaf">${keyHtml}<span class="bool">${value}</span>${comma}</div>`;
+    }
+
+    if (typeof value === 'number') {
+        return `<div class="leaf">${keyHtml}<span class="num">${value}</span>${comma}</div>`;
+    }
+
+    if (typeof value === 'string') {
+        return `<div class="leaf">${keyHtml}<span class="str">"${escapeHtml(value)}"</span>${comma}</div>`;
+    }
+
+    if (Array.isArray(value)) {
+        if (value.length === 0) {
+            return `<div class="leaf">${keyHtml}<span class="punct">[]</span>${comma}</div>`;
+        }
+
+        const children = value
+            .map((item, idx) =>
+                renderJsonTreeHtml(item, null, idx === value.length - 1),
+            )
+            .join('');
+
+        return `<details open class="node">
+            <summary>${keyHtml}<span class="punct">[</span><span class="meta"> ${value.length} items </span></summary>
+            <div class="children">${children}</div>
+            <div class="close-line"><span class="punct">]</span>${comma}</div>
+        </details>`;
+    }
+
+    if (typeof value === 'object') {
+        const entries = Object.entries(value);
+        if (entries.length === 0) {
+            return `<div class="leaf">${keyHtml}<span class="punct">{}</span>${comma}</div>`;
+        }
+
+        const children = entries
+            .map(([k, v], idx) =>
+                renderJsonTreeHtml(v, k, idx === entries.length - 1),
+            )
+            .join('');
+
+        return `<details open class="node">
+            <summary>${keyHtml}<span class="punct">{</span><span class="meta"> ${entries.length} keys </span></summary>
+            <div class="children">${children}</div>
+            <div class="close-line"><span class="punct">}</span>${comma}</div>
+        </details>`;
+    }
+
+    return `<div class="leaf">${keyHtml}<span class="str">${escapeHtml(String(value))}</span>${comma}</div>`;
 }
 
 export function dd(...args) {
@@ -481,16 +525,9 @@ export function dd(...args) {
     console.groupEnd();
 
     if (typeof window !== 'undefined') {
-        const json = JSON.stringify(payload, null, 2) ?? String(payload);
-        const win = window.open('', '_blank', 'width=900,height=650');
+        const win = window.open('', '_blank', 'width=920,height=680');
         if (win) {
-            const linesHtml = highlightJsonHtml(json)
-                .split('\n')
-                .map(
-                    (line, idx) =>
-                        `<div class="line"><span class="ln">${idx + 1}</span><span class="code">${line || ' '}</span></div>`,
-                )
-                .join('');
+            const treeHtml = renderJsonTreeHtml(payload);
 
             win.document.write(`<!doctype html>
 <html>
@@ -499,26 +536,43 @@ export function dd(...args) {
 <title>dd() - Dump & Die</title>
 <style>
   body { margin: 0; padding: 24px; background: #151521; color: #e4e4e7; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
-  .header { display: flex; align-items: center; gap: 10px; margin-bottom: 16px; }
+  .header { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 16px; }
+  .title-wrap { display: flex; align-items: center; gap: 10px; }
   .badge { background: rgba(0, 158, 247, 0.15); color: #009ef7; padding: 3px 8px; border-radius: 6px; font-size: 12px; font-weight: 700; }
   h2 { margin: 0; color: #f4f4f5; font-size: 15px; }
-  .box { padding: 16px; background: #1e1e2d; border: 1px solid #2b2b40; border-radius: 10px; overflow: auto; line-height: 1.65; font-size: 13px; }
-  .line { display: flex; gap: 14px; }
-  .line:hover { background: rgba(255, 255, 255, 0.03); }
-  .ln { width: 28px; text-align: right; color: #52525b; user-select: none; flex-shrink: 0; }
-  .code { white-space: pre; }
+  .actions { display: flex; gap: 8px; }
+  .btn { background: #2b2b40; color: #e4e4e7; border: 1px solid #3f3f5a; border-radius: 6px; padding: 5px 10px; font-size: 12px; cursor: pointer; }
+  .btn:hover { background: #3a3a54; }
+  .box { padding: 16px 20px; background: #1e1e2d; border: 1px solid #2b2b40; border-radius: 10px; overflow: auto; line-height: 1.7; font-size: 13px; }
+  .leaf { padding-left: 16px; white-space: pre-wrap; }
+  .node > summary { list-style: none; cursor: pointer; user-select: none; display: inline-flex; align-items: center; gap: 4px; }
+  .node > summary::-webkit-details-marker { display: none; }
+  .node > summary::before { content: '▶'; display: inline-block; width: 12px; font-size: 10px; color: #71717a; transition: transform 0.12s ease; }
+  .node[open] > summary::before { content: '▼'; color: #009ef7; }
+  .node[open] > summary .meta { display: none; }
+  .node:not([open]) > summary::after { content: '...'; color: #71717a; margin-left: 2px; }
+  .meta { color: #71717a; font-size: 11px; }
+  .children { padding-left: 20px; border-left: 1px dashed #2b2b40; margin-left: 5px; }
+  .close-line { padding-left: 16px; }
   .key { color: #7dd3fc; font-weight: 600; }
   .str { color: #fcd34d; }
   .num { color: #34d399; }
   .bool { color: #e879f9; font-weight: 600; }
+  .punct { color: #94a3b8; }
 </style>
 </head>
 <body>
   <div class="header">
-    <span class="badge">dd()</span>
-    <h2>Laravel / Inertia-Framework Dump &amp; Die</h2>
+    <div class="title-wrap">
+      <span class="badge">dd()</span>
+      <h2>Laravel / Inertia-Framework Dump &amp; Die</h2>
+    </div>
+    <div class="actions">
+      <button class="btn" onclick="document.querySelectorAll('details.node').forEach(d => d.open = true)">فتح الكل</button>
+      <button class="btn" onclick="document.querySelectorAll('details.node').forEach(d => d.open = false)">طي الكل</button>
+    </div>
   </div>
-  <div class="box">${linesHtml}</div>
+  <div class="box">${treeHtml}</div>
 </body>
 </html>`);
             win.document.close();
