@@ -1,0 +1,24 @@
+{
+    "name": "frontend/laravel-suite",
+    "description": "Reusable Laravel backend package for Double-Entry Accounting, Education/LMS, Schedules/Timetables, and Comprehensive Analytics.",
+    "type": "library",
+    "license": "MIT",
+    "require": {
+        "php": "^8.2",
+        "illuminate/database": "^11.0|^12.0|^13.0",
+        "illuminate/support": "^11.0|^12.0|^13.0"
+    },
+    "autoload": {
+        "psr-4": {
+            "LaravelSuite\\": "src/"
+        }
+    },
+    "extra": {
+        "laravel": {
+            "providers": [
+                "LaravelSuite\\LaravelSuiteServiceProvider"
+            ]
+        }
+    },
+    "minimum-stability": "stable"
+}
